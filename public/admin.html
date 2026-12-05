@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>پنل ادمین هوش‌یار j1.0</title>
+<style>
+* { box-sizing: border-box; }
+body {
+margin: 0;
+font-family: Tahoma, sans-serif;
+background: #0f172a;
+color: #f8fafc;
+padding: 16px;
+}
+.container { max-width: 720px; margin: 0 auto; }
+.card {
+background: #1e293b;
+border: 1px solid #334155;
+border-radius: 14px;
+padding: 16px;
+margin-bottom: 14px;
+}
+h1 { margin: 0 0 6px 0; font-size: 20px; color: #38bdf8; }
+.sub { color: #94a3b8; font-size: 13px; margin-bottom: 12px; }
+label { display: block; font-size: 13px; margin-top: 10px; margin-bottom: 5px; color: #cbd5e1; }
+input {
+width: 100%;
+padding: 11px;
+border-radius: 10px;
+border: 1px solid #475569;
+background: #0f172a;
+color: #fff;
+font-size: 14px;
+}
+button {
+margin-top: 12px;
+width: 100%;
+padding: 11px;
+border: none;
+border-radius: 10px;
+background: #0284c7;
+color: #fff;
+font-size: 14px;
+font-weight: bold;
+cursor: pointer;
+}
+button.secondary { background: #16a34a; }
+button.gray { background: #475569; }
+.status-box {
+background: #0f172a;
+border-radius: 10px;
+padding: 12px;
+font-size: 13px;
+line-height: 1.8;
+white-space: pre-wrap;
+word-break: break-word;
+border: 1px solid #334155;
+}
+.user-item {
+background: #0f172a;
+border: 1px solid #334155;
+border-radius: 10px;
+padding: 12px;
+margin-top: 10px;
+font-size: 13px;
+line-height: 1.7;
+}
+.badge-pro {
+background: #15803d;
+color: #dcfce7;
+padding: 2px 8px;
+border-radius: 999px;
+font-size: 11px;
+}
+.badge-free {
+background: #334155;
+color: #e2e8f0;
+padding: 2px 8px;
+border-radius: 999px;
+font-size: 11px;
+}
+</style>
+</head>
+<body>
+<div class="container">
+<div class="card">
+<h1>مدیریت هوش‌یار j1.0</h1>
+<div class="sub">پنل کنترل اختصاصی ادمین — حفظ کامل حریم خصوصی کاربران (بدون دسترسی به متن چت‌ها)</div>
+<label>آدرس بک‌اند Worker (بدون اسلش آخر)</label>
+<input id="apiUrl" type="text" placeholder="https://hooshyar-api.example.workers.dev" />
+<label>رمز ادمین (ADMIN_SECRET)</label>
+<input id="adminSecret" type="password" placeholder="رمز ادمین را وارد کنید" />
+<button class="gray" onclick="saveConfigAndCheckHealth()">ذخیره تنظیمات و تست سلامت (/api/health)</button>
+</div>
+
+<div class="card">
+<h2 style="margin:0 0 8px 0; font-size:16px;">فعال‌سازی پریمیوم رایگان</h2>
+<label>نام کاربری کاربر (username)</label>
+<input id="targetUsername" type="text" placeholder="مثلاً ali_reza" />
+<label>تعداد روز اشتراک</label>
+<input id="daysInput" type="number" value="30" min="1" max="365" />
+<button class="secondary" onclick="grantPremium()">اعطای پریمیوم رایگان</button>
+</div>
+
+<div class="card">
+<h2 style="margin:0 0 8px 0; font-size:16px;">لیست کاربران ثبت‌شده</h2>
+<button onclick="loadUsers()">دریافت / بروزرسانی لیست کاربران</button>
+<div id="outputBox" class="status-box" style="margin-top:12px;">هنوز درخواستی ارسال نشده است.</div>
+<div id="usersList"></div>
+</div>
+</div>
+
+<script>
+const STORAGE_KEY = "hooshyar_admin_cfg_v1";
+
+function loadSavedConfig() {
+try {
+const raw = localStorage.getItem(STORAGE_KEY);
+if (!raw) return;
+const cfg = JSON.parse(raw);
+if (cfg.apiUrl) document.getElementById("apiUrl").value = cfg.apiUrl;
+if (cfg.adminSecret) document.getElementById("adminSecret").value = cfg.adminSecret;
+} catch (_) {}
+}
+
+function getConfig() {
+const apiUrl = document.getElementById("apiUrl").value.trim().replace(/\/+$/, "");
+const adminSecret = document.getElementById("adminSecret").value.trim();
+localStorage.setItem(STORAGE_KEY, JSON.stringify({ apiUrl, adminSecret }));
+return { apiUrl, adminSecret };
+}
+
+function setOutput(text) {
+document.getElementById("outputBox").textContent = text;
+}
+
+async function saveConfigAndCheckHealth() {
+const { apiUrl } = getConfig();
+if (!apiUrl) return setOutput("لطفاً ابتدا آدرس Worker را وارد کنید.");
+setOutput("در حال بررسی /api/health ...");
+try {
+const res = await fetch(apiUrl + "/api/health");
+const data = await res.json();
+setOutput(
+"وضعیت سلامت سرور:\n" +
+"• اتصال کل: " + (data.ok ? "فعال ✅" : "نیازمند بررسی ⚠️") + "\n" +
+"• هوش مصنوعی Gemini: " + (data.gemini_configured ? "متصل ✅" : "غیرفعال ❌") + "\n" +
+"• دیتابیس D1: " + (data.database_configured ? "متصل ✅" : "غیرفعال ❌") + "\n" +
+"• تاریخ تهران: " + (data.tehran_date || "-") + "\n" +
+"• بسته پریمیوم: " + (data.premium_sku || "-") + " (" + (data.premium_price_toman || 50000) + " تومان)"
+);
+} catch (err) {
+setOutput("خطا در اتصال به سرور: " + err.message);
+}
+}
+
+async function loadUsers() {
+const { apiUrl, adminSecret } = getConfig();
+if (!apiUrl || !adminSecret) return setOutput("آدرس Worker و رمز ادمین را وارد کنید.");
+setOutput("در حال دریافت لیست کاربران...");
+document.getElementById("usersList").innerHTML = "";
+try {
+const res = await fetch(apiUrl + "/api/admin/users", {
+headers: { "X-Admin-Token": adminSecret }
+});
+const data = await res.json();
+if (!res.ok || !data.ok) {
+return setOutput("خطا: " + (data.error || "عدم دسترسی"));
+}
+setOutput("تعداد کل کاربران یکتا: " + data.total_users);
+const container = document.getElementById("usersList");
+(data.users || []).forEach((u) => {
+const div = document.createElement("div");
+div.className = "user-item";
+const badge = u.is_premium
+? '<span class="badge-pro">پریمیوم فعال</span>'
+: '<span class="badge-free">عادی (j1.0)</span>';
+div.innerHTML =
+"<div><b>@" + u.username + "</b> " + badge + "</div>" +
+"<div>مصرف امروز (عکس / ویدئو / کد): " +
+(u.limits?.image?.used ?? 0) + " / " +
+(u.limits?.video?.used ?? 0) + " / " +
+(u.limits?.code?.used ?? 0) + "</div>" +
+"<div>آخرین ریست تهران: " + (u.last_reset_date || "-") + "</div>";
+container.appendChild(div);
+});
+} catch (err) {
+setOutput("خطا در دریافت کاربران: " + err.message);
+}
+}
+
+async function grantPremium() {
+const { apiUrl, adminSecret } = getConfig();
+const username = document.getElementById("targetUsername").value.trim().toLowerCase();
+const days = Number(document.getElementById("daysInput").value || 30);
+if (!apiUrl || !adminSecret) return setOutput("آدرس Worker و رمز ادمین را وارد کنید.");
+if (!username) return setOutput("نام کاربری مقصد را وارد کنید.");
+setOutput("در حال فعال‌سازی پریمیوم برای @" + username + " ...");
+try {
+const res = await fetch(apiUrl + "/api/admin/grant-premium", {
+method: "POST",
+headers: {
+"Content-Type": "application/json",
+"X-Admin-Token": adminSecret
+},
+body: JSON.stringify({ username, days })
+});
+const data = await res.json();
+if (!res.ok || !data.ok) {
+return setOutput("خطا: " + (data.error || "خطا در فعال‌سازی"));
+}
+setOutput("✅ " + data.message + "\nوضعیت جدید: " + (data.user?.tier_name || "هوش‌یار پرو"));
+loadUsers();
+} catch (err) {
+setOutput("خطا در ارتباط با سرور: " + err.message);
+}
+}
+
+loadSavedConfig();
+</script>
+</body>
+  </html>
